@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pareto Front Explorer</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #f9fafb;
+      --panel: #ffffff;
+      --muted: #6b7280;
+      --text: #111827;
+      --accent: #2563eb;
+      --accent2: #f59e0b;
+      --border: #e5e7eb;
+      --soft: #f3f4f6;
+      --soft2: #eef2ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 1450px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    .sub { color: var(--muted); margin-bottom: 20px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      gap: 18px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.08);
+    }
+    .control-group { margin-bottom: 18px; }
+    .control-group h3 { margin: 0 0 10px; font-size: 16px; }
+    label {
+      display: block;
+      margin: 8px 0 6px;
+      color: #374151;
+      font-size: 14px;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #111827;
+      font-size: 14px;
+    }
+    button {
+      background: linear-gradient(135deg,#2563eb,#1d4ed8);
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .row-2, .row-3 {
+      display: grid;
+      gap: 10px;
+    }
+    .row-2 { grid-template-columns: 1fr 1fr; }
+    .row-3 { grid-template-columns: 1.2fr 1fr 0.7fr; }
+    .metric {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .metric .label { color: var(--muted); font-size: 13px; }
+    .metric .value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    #plot, #inputPlot { width: 100%; }
+    #plot { height: 620px; }
+    #inputPlot { height: 340px; }
+    .small { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .tag {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      padding: 4px 8px;
+      border-radius: 999px;
+      margin: 4px 6px 0 0;
+      font-size: 12px;
+    }
+    .section-title { font-size: 18px; margin: 0 0 12px; }
+    .details {
+      white-space: pre-line;
+      line-height: 1.7;
+      color: #111827;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      min-height: 150px;
+    }
+    .placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--muted);
+      background: linear-gradient(180deg, #ffffff, #f9fafb);
+      border: 1px dashed #d1d5db;
+      border-radius: 14px;
+      min-height: 180px;
+      text-align: center;
+      padding: 20px;
+    }
+    .footer { margin-top: 12px; color: var(--muted); font-size: 12px; }
+    .table-wrap {
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: white;
+      margin-top: 14px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    thead th {
+      position: sticky;
+      top: 0;
+      background: #f8fafc;
+      color: #374151;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 8px;
+      text-align: left;
+      white-space: nowrap;
+    }
+    tbody td {
+      border-top: 1px solid #f1f5f9;
+      padding: 9px 8px;
+      white-space: nowrap;
+    }
+    tbody tr:hover {
+      background: #f8fbff;
+      cursor: pointer;
+    }
+    .weight-note {
+      margin-top: 6px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: var(--soft2);
+      color: #374151;
+      font-size: 12px;
+      line-height: 1.5;
+      border: 1px solid #dbeafe;
+    }
+    .muted-box {
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--soft);
+      color: #374151;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      margin-top: 8px;
+    }
+    @media (max-width: 1100px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Multi-objective Pareto Explorer</h1>
+    <div class="sub">CSV 파일을 선택한 뒤 Pareto front / Pareto solutions를 확인하고, 각 해의 입력 조건과 출력값을 hover 또는 click으로 볼 수 있습니다.</div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="control-group">
+          <h3>1) 데이터 불러오기</h3>
+          <label>CSV 파일 업로드</label>
+          <input id="fileInput" type="file" accept=".csv" />
+          <div class="small" style="margin-top:8px;">파일을 선택하기 전에는 대시보드가 비어 있습니다.</div>
+        </div>
+
+        <div class="control-group">
+          <h3>2) 열 설정</h3>
+          <label>Input column</label>
+          <select id="inputCol" disabled></select>
+
+          <label>Objective 1 / 방향 / 가중치</label>
+          <div class="row-3">
+            <select id="obj1" disabled></select>
+            <select id="dir1" disabled>
+              <option value="min">Minimize</option>
+              <option value="max">Maximize</option>
+            </select>
+            <input id="w1" type="number" min="0" max="1" step="0.01" value="0.33" disabled />
+          </div>
+
+          <label>Objective 2 / 방향 / 가중치</label>
+          <div class="row-3">
+            <select id="obj2" disabled></select>
+            <select id="dir2" disabled>
+              <option value="min">Minimize</option>
+              <option value="max">Maximize</option>
+            </select>
+            <input id="w2" type="number" min="0" max="1" step="0.01" value="0.33" disabled />
+          </div>
+
+          <label>Objective 3 (선택) / 방향 / 자동 가중치</label>
+          <div class="row-3">
+            <select id="obj3" disabled></select>
+            <select id="dir3" disabled>
+              <option value="min">Minimize</option>
+              <option value="max">Maximize</option>
+            </select>
+            <input id="w3" type="number" step="0.01" value="0.34" disabled />
+          </div>
+
+          <div id="weightNote" class="weight-note">가중치 합은 1입니다. Objective 1, 2의 값을 입력하면 나머지 가중치는 자동 계산됩니다.</div>
+
+          <button id="refreshBtn" disabled>Pareto 다시 계산</button>
+        </div>
+
+        <div class="control-group">
+          <h3>3) 입력값 넣고 출력 예측 보기</h3>
+          <label>Input value</label>
+          <input id="inputValue" type="number" step="any" placeholder="예: -35" disabled />
+          <button id="predictBtn" disabled>가까운 해 / 선형보간 예측 보기</button>
+          <div class="small" style="margin-top:8px;">현재 예측은 가장 가까운 점과 선형보간 기반으로 표시됩니다.</div>
+        </div>
+
+        <div class="control-group">
+          <h3>요약</h3>
+          <div class="metric"><div class="label">총 데이터 수</div><div id="nAll" class="value">-</div></div>
+          <div class="metric"><div class="label">Pareto solutions 수</div><div id="nPareto" class="value">-</div></div>
+          <div class="metric"><div class="label">현재 선택된 해</div><div id="currentPoint" class="value">-</div></div>
+          <div class="metric"><div class="label">가중합 기준 최우선 Pareto 해</div><div id="bestWeighted" class="value">-</div></div>
+          <div id="activeTags"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="section-title">Pareto Front / Pareto Solutions</div>
+          <div id="plot" class="placeholder">CSV 파일을 선택하면 Pareto 그래프가 여기에 표시됩니다.</div>
+        </div>
+
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="section-title">입력값 기반 출력 확인</div>
+          <div id="inputPlot" class="placeholder">CSV 파일을 선택하고 입력값을 넣으면 결과가 여기에 표시됩니다.</div>
+          <div class="section-title" style="margin-top:18px;">Pareto Solutions 정리</div>
+          <div class="small">가중치는 Pareto 여부를 결정하지 않고, Pareto solutions를 정렬하는 데 사용됩니다.</div>
+          <div id="paretoTableWrap" class="table-wrap" style="display:none;">
+            <table id="paretoTable">
+              <thead><tr id="paretoHead"></tr></thead>
+              <tbody id="paretoBody"></tbody>
+            </table>
+          </div>
+          <div id="paretoTableEmpty" class="muted-box">CSV 파일을 선택하면 Pareto Solutions 표가 여기에 표시됩니다.</div>
+        </div>
+
+        <div class="panel">
+          <div class="section-title">선택된 해 상세</div>
+          <div id="details" class="details">CSV 파일을 선택하면 여기에 상세 정보가 표시됩니다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let rows = [];
+let numericColumns = [];
+let lastSelected = null;
+let currentParetoIndices = [];
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  if (!lines.length) return [];
+  const headers = lines[0].split(',').map(h => h.trim());
+  const parsed = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const vals = lines[i].split(',');
+    if (vals.length !== headers.length) continue;
+    const obj = {};
+    headers.forEach((h, idx) => {
+      const raw = vals[idx].trim();
+      const num = Number(raw);
+      obj[h] = Number.isFinite(num) && raw !== '' ? num : raw;
+    });
+    parsed.push(obj);
+  }
+  return parsed;
+}
+
+function getNumericColumns(data) {
+  if (!data.length) return [];
+  return Object.keys(data[0]).filter(col => data.every(r => typeof r[col] === 'number' && Number.isFinite(r[col])));
+}
+
+function setControlsEnabled(enabled) {
+  ['inputCol','obj1','obj2','obj3','dir1','dir2','dir3','w1','w2','w3','inputValue','refreshBtn','predictBtn']
+    .forEach(id => document.getElementById(id).disabled = !enabled);
+}
+
+function resetDashboard() {
+  rows = [];
+  numericColumns = [];
+  lastSelected = null;
+  currentParetoIndices = [];
+
+  setControlsEnabled(false);
+
+  document.getElementById('nAll').textContent = '-';
+  document.getElementById('nPareto').textContent = '-';
+  document.getElementById('currentPoint').textContent = '-';
+  document.getElementById('bestWeighted').textContent = '-';
+  document.getElementById('activeTags').innerHTML = '';
+  document.getElementById('details').textContent = 'CSV 파일을 선택하면 여기에 상세 정보가 표시됩니다.';
+  document.getElementById('plot').className = 'placeholder';
+  document.getElementById('plot').innerHTML = 'CSV 파일을 선택하면 Pareto 그래프가 여기에 표시됩니다.';
+  document.getElementById('inputPlot').className = 'placeholder';
+  document.getElementById('inputPlot').innerHTML = 'CSV 파일을 선택하고 입력값을 넣으면 결과가 여기에 표시됩니다.';
+
+  ['inputCol','obj1','obj2','obj3'].forEach(id => document.getElementById(id).innerHTML = '');
+  document.getElementById('paretoHead').innerHTML = '';
+  document.getElementById('paretoBody').innerHTML = '';
+  document.getElementById('paretoTableWrap').style.display = 'none';
+  document.getElementById('paretoTableEmpty').style.display = 'block';
+  document.getElementById('inputValue').value = '';
+  document.getElementById('w1').value = '0.33';
+  document.getElementById('w2').value = '0.33';
+  document.getElementById('w3').value = '0.34';
+  document.getElementById('weightNote').textContent = '가중치 합은 1입니다. Objective 1, 2의 값을 입력하면 나머지 가중치는 자동 계산됩니다.';
+}
+
+function fillSelectOptions(cols) {
+  const ids = ['inputCol','obj1','obj2','obj3'];
+  ids.forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = '';
+    cols.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c;
+      opt.textContent = c;
+      sel.appendChild(opt);
+    });
+    if (id === 'obj3') {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '(사용 안 함)';
+      sel.insertBefore(opt, sel.firstChild);
+      sel.value = '';
+    }
+  });
+
+  if (cols.includes('Input_Target_Temp')) document.getElementById('inputCol').value = 'Input_Target_Temp';
+  else document.getElementById('inputCol').value = cols[0] || '';
+
+  const outputs = cols.filter(c => c !== document.getElementById('inputCol').value);
+  if (outputs[0]) document.getElementById('obj1').value = outputs[0];
+  if (outputs[1]) document.getElementById('obj2').value = outputs[1];
+  if (outputs[2]) document.getElementById('obj3').value = outputs[2];
+
+  if (cols.includes('Output_Disp_P(MPA)')) document.getElementById('obj1').value = 'Output_Disp_P(MPA)';
+  if (cols.includes('Output_Disp_Q')) document.getElementById('obj2').value = 'Output_Disp_Q';
+  if (cols.includes('Output_Disp_T')) document.getElementById('obj3').value = 'Output_Disp_T';
+
+    if (!document.getElementById('dir1').value)
+      document.getElementById('dir1').value = 'min';
+    if (!document.getElementById('dir2').value)
+      document.getElementById('dir2').value = 'min';
+    if (!document.getElementById('dir3').value)
+      document.getElementById('dir3').value = 'min';
+  updateWeights();
+}
+
+function getObjectives() {
+  const pairs = [
+    [document.getElementById('obj1').value, document.getElementById('dir1').value],
+    [document.getElementById('obj2').value, document.getElementById('dir2').value],
+    [document.getElementById('obj3').value, document.getElementById('dir3').value]
+  ].filter(([c]) => c);
+
+  const unique = [];
+  const seen = new Set();
+  for (const [col, dir] of pairs) {
+    if (!seen.has(col)) {
+      unique.push({col, dir});
+      seen.add(col);
+    }
+  }
+  return unique;
+}
+
+function updateWeights() {
+  const hasObj3 = !!document.getElementById('obj3').value;
+  const w1 = Number(document.getElementById('w1').value);
+  const w2 = Number(document.getElementById('w2').value);
+  const w3Input = document.getElementById('w3');
+  const note = document.getElementById('weightNote');
+
+  let auto = hasObj3 ? (1 - w1 - w2) : (1 - w1);
+
+  if (!Number.isFinite(auto)) auto = 0;
+  w3Input.value = auto.toFixed(2);
+
+  if (auto < 0) {
+    note.textContent = hasObj3
+      ? '현재 w1 + w2가 1보다 큽니다. 두 값을 줄이면 Objective 3 가중치가 자동 계산됩니다.'
+      : '현재 w1이 1보다 큽니다. 값을 줄이면 Objective 2 가중치가 자동 계산됩니다.';
+    note.style.background = '#fef2f2';
+    note.style.borderColor = '#fecaca';
+  } else {
+    note.textContent = hasObj3
+      ? `현재 가중치: w1=${w1.toFixed(2)}, w2=${w2.toFixed(2)}, w3=${auto.toFixed(2)} (합=1)`
+      : `현재 가중치: w1=${w1.toFixed(2)}, w2=${auto.toFixed(2)} (합=1)`;
+    note.style.background = '#eef2ff';
+    note.style.borderColor = '#dbeafe';
+  }
+
+  w3Input.style.background = '#f9fafb';
+}
+
+function getWeightMap(objectives) {
+  const w1 = Number(document.getElementById('w1').value);
+  const w2Raw = Number(document.getElementById('w2').value);
+  const auto = Number(document.getElementById('w3').value);
+
+  if (objectives.length === 2) {
+    const safeW1 = Number.isFinite(w1) ? w1 : 0.5;
+    const safeW2 = Number.isFinite(auto) ? auto : (1 - safeW1);
+    return {
+      [objectives[0].col]: safeW1,
+      [objectives[1].col]: safeW2
+    };
+  }
+
+  return {
+    [objectives[0].col]: Number.isFinite(w1) ? w1 : 0.33,
+    [objectives[1].col]: Number.isFinite(w2Raw) ? w2Raw : 0.33,
+    [objectives[2].col]: Number.isFinite(auto) ? auto : 0.34
+  };
+}
+
+function dominates(a, b, objectives) {
+  let betterInAtLeastOne = false;
+  for (const {col, dir} of objectives) {
+    const av = a[col], bv = b[col];
+    if (dir === 'min') {
+      if (av > bv) return false;
+      if (av < bv) betterInAtLeastOne = true;
+    } else {
+      if (av < bv) return false;
+      if (av > bv) betterInAtLeastOne = true;
+    }
+  }
+  return betterInAtLeastOne;
+}
+
+function paretoIndices(data, objectives) {
+  const isPareto = new Array(data.length).fill(true);
+  for (let i = 0; i < data.length; i++) {
+    if (!isPareto[i]) continue;
+    for (let j = 0; j < data.length; j++) {
+      if (i === j) continue;
+      if (dominates(data[j], data[i], objectives)) {
+        isPareto[i] = false;
+        break;
+      }
+    }
+  }
+  return isPareto.map((v, i) => v ? i : -1).filter(i => i >= 0);
+}
+
+function hoverText(r, objectives, idx) {
+  const inputCol = document.getElementById('inputCol').value;
+  const objText = objectives.map(o => `${o.col}: ${r[o.col]} (${o.dir})`).join('<br>');
+  return `Index: ${idx}<br>Input: ${inputCol} = ${r[inputCol]}<br>${objText}`;
+}
+
+function updateSummary(paretoIdx, objectives, rankedPareto) {
+  document.getElementById('nAll').textContent = rows.length.toLocaleString();
+  document.getElementById('nPareto').textContent = paretoIdx.length.toLocaleString();
+
+  const tagBox = document.getElementById('activeTags');
+  tagBox.innerHTML = '';
+  objectives.forEach(o => {
+    const span = document.createElement('span');
+    span.className = 'tag';
+    span.textContent = `${o.col} (${o.dir})`;
+    tagBox.appendChild(span);
+  });
+
+  if (rankedPareto.length) {
+    document.getElementById('bestWeighted').textContent = `#${rankedPareto[0]._idx}`;
+  } else {
+    document.getElementById('bestWeighted').textContent = '-';
+  }
+}
+
+function build2DLayout(objectives) {
+  return {
+    paper_bgcolor: 'white',
+    plot_bgcolor: 'white',
+    font: { color: '#111827' },
+    xaxis: { title: objectives[0].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    yaxis: { title: objectives[1].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    legend: { orientation: 'h', y: 1.1 },
+    margin: { l: 60, r: 30, t: 30, b: 60 }
+  };
+}
+
+function build3DLayout(objectives) {
+  return {
+    paper_bgcolor: 'white',
+    font: { color: '#111827' },
+    scene: {
+      bgcolor: 'white',
+      xaxis: { title: objectives[0].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db', backgroundcolor: 'white' },
+      yaxis: { title: objectives[1].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db', backgroundcolor: 'white' },
+      zaxis: { title: objectives[2].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db', backgroundcolor: 'white' }
+    },
+    legend: { orientation: 'h', y: 1.1 },
+    margin: { l: 0, r: 0, t: 30, b: 0 }
+  };
+}
+
+function normalizeParetoRows(paretoRows, objectives) {
+  const ranges = {};
+  objectives.forEach(o => {
+    const vals = paretoRows.map(r => r[o.col]);
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    ranges[o.col] = { min, max };
+  });
+  return ranges;
+}
+
+function weightedScoreForRow(row, objectives, ranges, weightMap) {
+  let score = 0;
+  objectives.forEach(o => {
+    const { min, max } = ranges[o.col];
+    const denom = (max - min) === 0 ? 1 : (max - min);
+    let norm;
+    if (o.dir === 'min') {
+      norm = (row[o.col] - min) / denom;
+    } else {
+      norm = (max - row[o.col]) / denom;
+    }
+    score += (weightMap[o.col] || 0) * norm;
+  });
+  return score;
+}
+
+function renderParetoTable(rankedPareto, objectives) {
+  const inputCol = document.getElementById('inputCol').value;
+  const head = document.getElementById('paretoHead');
+  const body = document.getElementById('paretoBody');
+  head.innerHTML = '';
+  body.innerHTML = '';
+
+  const columns = ['Rank', 'Index', inputCol, ...objectives.map(o => o.col), 'Weighted Score'];
+  columns.forEach(col => {
+    const th = document.createElement('th');
+    th.textContent = col;
+    head.appendChild(th);
+  });
+
+  rankedPareto.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    const cells = [
+      i + 1,
+      `#${r._idx}`,
+      roundMaybe(r[inputCol]),
+      ...objectives.map(o => roundMaybe(r[o.col])),
+      r._weightedScore.toFixed(4)
+    ];
+    cells.forEach(v => {
+      const td = document.createElement('td');
+      td.textContent = v;
+      tr.appendChild(td);
+    });
+
+    tr.addEventListener('click', () => {
+      showDetails(r._idx, objectives);
+    });
+    body.appendChild(tr);
+  });
+
+  document.getElementById('paretoTableWrap').style.display = rankedPareto.length ? 'block' : 'block';
+  document.getElementById('paretoTableEmpty').style.display = rankedPareto.length ? 'none' : 'block';
+}
+
+function roundMaybe(v) {
+  return typeof v === 'number' ? Number(v.toFixed(4)) : v;
+}
+
+function drawPareto() {
+  if (!rows.length) return;
+
+  const objectives = getObjectives();
+  if (objectives.length < 2) {
+    alert('Objective는 최소 2개 선택해야 합니다.');
+    return;
+  }
+
+  const autoWeight = Number(document.getElementById('w3').value);
+  if (autoWeight < 0) {
+    alert('가중치 합이 1을 넘었습니다. w1, w2를 조정해 주세요.');
+    return;
+  }
+
+  const paretoIdx = paretoIndices(rows, objectives);
+  currentParetoIndices = paretoIdx;
+
+  const paretoSet = new Set(paretoIdx);
+  const nonPareto = rows.map((r, i) => ({...r, _idx: i})).filter(r => !paretoSet.has(r._idx));
+  const pareto = rows.map((r, i) => ({...r, _idx: i})).filter(r => paretoSet.has(r._idx));
+
+  const ranges = normalizeParetoRows(pareto, objectives);
+  const weightMap = getWeightMap(objectives);
+  const rankedPareto = pareto.map(r => ({
+    ...r,
+    _weightedScore: weightedScoreForRow(r, objectives, ranges, weightMap)
+  })).sort((a, b) => a._weightedScore - b._weightedScore);
+
+  updateSummary(paretoIdx, objectives, rankedPareto);
+  renderParetoTable(rankedPareto, objectives);
+
+  let data = [];
+  let layout = {};
+  const plotEl = document.getElementById('plot');
+  plotEl.className = '';
+
+  if (objectives.length === 2) {
+    const sortedPareto = [...pareto].sort((a, b) => a[objectives[0].col] - b[objectives[0].col]);
+    data = [
+      {
+        type: 'scatter',
+        mode: 'markers',
+        name: 'All solutions',
+        x: nonPareto.map(r => r[objectives[0].col]),
+        y: nonPareto.map(r => r[objectives[1].col]),
+        text: nonPareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 2, opacity: 0.4, color: '#94a3b8' },
+        customdata: nonPareto.map(r => r._idx)
+      },
+      {
+        type: 'scatter',
+        mode: 'markers+lines',
+        name: 'Pareto front',
+        x: sortedPareto.map(r => r[objectives[0].col]),
+        y: sortedPareto.map(r => r[objectives[1].col]),
+        text: sortedPareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 4, color: '#f59e0b', line: { color: '#ffffff', width: 0.5 } },
+        line: { color: '#f59e0b', width: 1.5 },
+        customdata: sortedPareto.map(r => r._idx)
+      }
+    ];
+    layout = build2DLayout(objectives);
+  } else {
+    data = [
+      {
+        type: 'scatter3d',
+        mode: 'markers',
+        name: 'All solutions',
+        x: nonPareto.map(r => r[objectives[0].col]),
+        y: nonPareto.map(r => r[objectives[1].col]),
+        z: nonPareto.map(r => r[objectives[2].col]),
+        text: nonPareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 1.5, opacity: 0.35, color: '#94a3b8' },
+        customdata: nonPareto.map(r => [r._idx])
+      },
+      {
+        type: 'scatter3d',
+        mode: 'markers',
+        name: 'Pareto solutions',
+        x: pareto.map(r => r[objectives[0].col]),
+        y: pareto.map(r => r[objectives[1].col]),
+        z: pareto.map(r => r[objectives[2].col]),
+        text: pareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 3, color: '#f59e0b', line: { color: '#ffffff', width: 0.5 } },
+        customdata: pareto.map(r => [r._idx])
+      }
+    ];
+    layout = build3DLayout(objectives);
+  }
+
+  Plotly.newPlot('plot', data, layout, { responsive: true });
+
+  plotEl.on('plotly_click', function(evt) {
+    const idxRaw = evt.points[0].customdata;
+    const idx = Array.isArray(idxRaw) ? idxRaw[0] : idxRaw;
+    showDetails(idx, objectives);
+  });
+
+  if (rankedPareto.length) showDetails(rankedPareto[0]._idx, objectives);
+}
+
+function showDetails(idx, objectives) {
+  const row = rows[idx];
+  if (!row) return;
+
+  lastSelected = idx;
+  document.getElementById('currentPoint').textContent = `#${idx}`;
+
+  let text = `Index: ${idx}\n`;
+  for (const [k, v] of Object.entries(row)) text += `${k}: ${v}\n`;
+
+  const paretoRows = rows.map((r, i) => ({...r, _idx: i})).filter(r => currentParetoIndices.includes(r._idx));
+  if (paretoRows.length && currentParetoIndices.includes(idx)) {
+    const ranges = normalizeParetoRows(paretoRows, objectives);
+    const weightMap = getWeightMap(objectives);
+    const score = weightedScoreForRow({...row, _idx: idx}, objectives, ranges, weightMap);
+    text += `\nWeighted score: ${score.toFixed(4)}\n`;
+  }
+
+  text += `\nObjectives:\n`;
+  objectives.forEach(o => text += `- ${o.col} (${o.dir})\n`);
+  document.getElementById('details').textContent = text;
+}
+
+function interp1(x, x0, y0, x1, y1) {
+  if (x1 === x0) return y0;
+  return y0 + (x - x0) * (y1 - y0) / (x1 - x0);
+}
+
+function predictForInput() {
+  if (!rows.length) return;
+
+  const inputCol = document.getElementById('inputCol').value;
+  const x = Number(document.getElementById('inputValue').value);
+  if (!Number.isFinite(x)) {
+    alert('숫자 입력값을 넣어 주세요.');
+    return;
+  }
+
+  const data = rows.slice().sort((a, b) => a[inputCol] - b[inputCol]);
+  let nearest = data[0];
+  let nearestDist = Math.abs(data[0][inputCol] - x);
+
+  for (const r of data) {
+    const d = Math.abs(r[inputCol] - x);
+    if (d < nearestDist) {
+      nearest = r;
+      nearestDist = d;
+    }
+  }
+
+  let lower = null, upper = null;
+  for (const r of data) {
+    if (r[inputCol] <= x) lower = r;
+    if (r[inputCol] >= x) {
+      upper = r;
+      break;
+    }
+  }
+  if (!lower) lower = data[0];
+  if (!upper) upper = data[data.length - 1];
+
+  const outputs = numericColumns.filter(c => c !== inputCol);
+  const pred = {};
+  outputs.forEach(col => pred[col] = interp1(x, lower[inputCol], lower[col], upper[inputCol], upper[col]));
+
+  let detail = `입력값 ${inputCol} = ${x}\n\n[가장 가까운 실제 데이터]\n`;
+  Object.entries(nearest).forEach(([k,v]) => detail += `${k}: ${v}\n`);
+  detail += `\n[선형보간 기반 예측]\n`;
+  outputs.forEach(col => detail += `${col}: ${pred[col].toFixed(4)}\n`);
+
+  document.getElementById('details').textContent = detail;
+  document.getElementById('currentPoint').textContent = 'Predicted';
+
+  const plotEl = document.getElementById('inputPlot');
+  plotEl.className = '';
+
+  const traces = outputs.slice(0,3).map(col => ({
+    type: 'scatter',
+    mode: 'markers',
+    name: col,
+    x: data.map(r => r[inputCol]),
+    y: data.map(r => r[col]),
+    marker: { size: 5, color: '#94a3b8', opacity: 0.6 },
+    hovertemplate: `${inputCol}: %{x}<br>${col}: %{y}<extra></extra>`
+  }));
+
+  outputs.slice(0,3).forEach(col => {
+    traces.push({
+      type: 'scatter',
+      mode: 'markers',
+      name: `${col} predicted`,
+      x: [x],
+      y: [pred[col]],
+      marker: { size: 9, symbol: 'diamond', color: '#f59e0b' },
+      hovertemplate: `${inputCol}: %{x}<br>${col}: %{y}<extra></extra>`
+    });
+  });
+
+  Plotly.newPlot('inputPlot', traces, {
+    paper_bgcolor: 'white',
+    plot_bgcolor: 'white',
+    font: { color: '#111827' },
+    xaxis: { title: inputCol, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    yaxis: { title: 'Output value', gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    legend: { orientation: 'h', y: 1.12 },
+    margin: { l: 60, r: 30, t: 30, b: 60 }
+  }, { responsive: true });
+}
+
+function loadDataFromText(text) {
+  rows = parseCSV(text);
+  numericColumns = getNumericColumns(rows);
+
+  if (!rows.length || numericColumns.length < 3) {
+    alert('숫자 열이 충분한 CSV를 불러오지 못했습니다.');
+    resetDashboard();
+    return;
+  }
+
+  setControlsEnabled(true);
+  fillSelectOptions(numericColumns);
+  drawPareto();
+
+  document.getElementById('inputPlot').className = 'placeholder';
+  document.getElementById('inputPlot').innerHTML = '입력값을 넣고 버튼을 누르면 결과가 여기에 표시됩니다.';
+  document.getElementById('details').textContent = '그래프나 아래 Pareto Solutions 표에서 항목을 클릭하면 여기 상세 정보가 표시됩니다.';
+}
+
+document.getElementById('refreshBtn').addEventListener('click', drawPareto);
+document.getElementById('predictBtn').addEventListener('click', predictForInput);
+document.getElementById('w1').addEventListener('input', updateWeights);
+document.getElementById('w2').addEventListener('input', updateWeights);
+document.getElementById('obj3').addEventListener('change', updateWeights);
+
+document.getElementById('fileInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) {
+    resetDashboard();
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = (evt) => loadDataFromText(evt.target.result);
+  reader.readAsText(file, 'utf-8');
+});
+
+resetDashboard();
+</script>
+</body>
+</html>

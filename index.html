@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pareto Front Explorer</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #f9fafb;
+      --panel: #ffffff;
+      --muted: #6b7280;
+      --text: #111827;
+      --accent: #2563eb;
+      --accent2: #f59e0b;
+      --border: #e5e7eb;
+      --soft: #f3f4f6;
+      --safe-bg: #ecfdf5;
+      --safe-text: #166534;
+      --risk-bg: #fef2f2;
+      --risk-text: #991b1b;
+      --warn-bg: #fff7ed;
+      --warn-text: #9a3412;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 1480px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 30px; }
+    .sub { color: var(--muted); margin-bottom: 20px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 390px 1fr;
+      gap: 18px;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.08);
+    }
+    .control-group { margin-bottom: 18px; }
+    .control-group h3 { margin: 0 0 10px; font-size: 16px; }
+    label {
+      display: block;
+      margin: 8px 0 6px;
+      color: #374151;
+      font-size: 14px;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: #111827;
+      font-size: 14px;
+    }
+    input:disabled, select:disabled, button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    button {
+      background: linear-gradient(135deg,#2563eb,#1d4ed8);
+      color: white;
+      border: none;
+      cursor: pointer;
+      font-weight: 700;
+      margin-top: 8px;
+    }
+    .row-3 { display: grid; grid-template-columns: 1.25fr 0.95fr 0.7fr; gap: 10px; }
+    .metric {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .metric .label { color: var(--muted); font-size: 13px; }
+    .metric .value { font-size: 20px; font-weight: 700; margin-top: 4px; }
+    .small { font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .tag {
+      display: inline-block;
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      padding: 4px 8px;
+      border-radius: 999px;
+      margin: 4px 6px 0 0;
+      font-size: 12px;
+    }
+    .section-title { font-size: 18px; margin: 0 0 12px; }
+    .details {
+      white-space: pre-line;
+      line-height: 1.7;
+      color: #111827;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      min-height: 150px;
+    }
+    .placeholder, .muted-box, .weight-note {
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      background: var(--soft);
+      color: var(--muted);
+      padding: 12px 14px;
+      line-height: 1.6;
+      font-size: 13px;
+    }
+    .placeholder {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 150px;
+      text-align: center;
+    }
+    .weight-note.valid {
+      background: #eef2ff;
+      color: #1e40af;
+      border-color: #c7d2fe;
+    }
+    .weight-note.invalid {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #fecaca;
+    }
+    .status-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+    .status-chip {
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .status-chip.safe { background: var(--safe-bg); color: var(--safe-text); border-color: #bbf7d0; }
+    .status-chip.risk { background: var(--risk-bg); color: var(--risk-text); border-color: #fecaca; }
+    .status-chip.unknown { background: var(--warn-bg); color: var(--warn-text); border-color: #fed7aa; }
+
+    .safety-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+      align-items: start;
+    }
+    .safety-grid.single {
+      grid-template-columns: 1fr;
+    }
+    .safety-item {
+      min-width: 0;
+    }
+    .safety-inline {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(72px, 1fr));
+      gap: 8px;
+      align-items: center;
+    }
+    .safety-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #374151;
+    }
+    .safety-check input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      padding: 0;
+      flex: 0 0 16px;
+    }
+    .safety-grid .safety-item input[type="number"] {
+      width: 100%;
+      min-width: 0;
+    }
+    .safety-actions {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+    .button-soft {
+      background: #f3f4f6;
+      color: #111827;
+      border: 1px solid var(--border);
+      font-weight: 600;
+    }
+    .safety-box-title {
+      margin: 14px 0 6px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #374151;
+    }
+    #plot { width: 100%; height: 620px; }
+    #inputPlot { width: 100%; height: 340px; }
+    .table-wrap {
+      margin: 12px auto 0;
+      max-width: 1080px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: white;
+    }
+    table {
+      width: auto;
+      min-width: 760px;
+      margin: 0 auto;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    th, td {
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: center;
+      white-space: nowrap;
+    }
+    th {
+      background: #f8fafc;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+    tbody tr { cursor: pointer; }
+    tbody tr:hover { background: #f8fafc; }
+    tbody tr.safe-row { background: #f0fdf4; }
+    tbody tr.risk-row { background: #fef2f2; }
+    .footer { margin-top: 12px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 1150px) {
+      .grid { grid-template-columns: 1fr; }
+      .safety-grid { grid-template-columns: repeat(2, minmax(180px, 1fr)); }
+    }
+    @media (max-width: 720px) {
+      .safety-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Multi-objective Pareto Explorer</h1>
+    <div class="sub">CSV를 불러와 Pareto front / Pareto solutions를 확인하고, 각 해의 입력 조건, 가중치 반영 결과, 안전/위험 판정을 함께 볼 수 있습니다.</div>
+
+    <div class="grid">
+      <div class="panel">
+        <div class="control-group">
+          <h3>1) 데이터 불러오기</h3>
+          <label>CSV 파일 업로드</label>
+          <input id="fileInput" type="file" accept=".csv" />
+          <div class="small" style="margin-top:8px;">파일을 선택하기 전에는 대시보드가 비어 있습니다.</div>
+        </div>
+
+        <div class="control-group">
+          <h3>2) 열 설정</h3>
+          <label>Input column</label>
+          <select id="inputCol" disabled></select>
+
+          <label>Objective 1 / 방향 / 가중치</label>
+          <div class="row-3">
+            <select id="obj1" disabled></select>
+            <select id="dir1" disabled>
+              <option value="min">Minimize</option>
+              <option value="max">Maximize</option>
+            </select>
+            <input id="w1" type="number" min="0" max="1" step="0.01" value="0.33" disabled />
+          </div>
+
+          <label>Objective 2 / 방향 / 가중치</label>
+          <div class="row-3">
+            <select id="obj2" disabled></select>
+            <select id="dir2" disabled>
+              <option value="min">Minimize</option>
+              <option value="max">Maximize</option>
+            </select>
+            <input id="w2" type="number" min="0" max="1" step="0.01" value="0.33" disabled />
+          </div>
+
+          <label>Objective 3 (선택) / 방향 / 자동 가중치</label>
+          <div class="row-3">
+            <select id="obj3" disabled></select>
+            <select id="dir3" disabled>
+              <option value="min">Minimize</option>
+              <option value="max">Maximize</option>
+            </select>
+            <input id="w3" type="number" step="0.01" value="0.34" disabled />
+          </div>
+
+          <div id="weightNote" class="weight-note valid">가중치 합은 1입니다. Objective 1, 2의 값을 입력하면 나머지 가중치는 자동 계산됩니다.</div>
+          <button id="refreshBtn" disabled>Pareto 다시 계산</button>
+        </div>
+
+        <div class="control-group">
+          <h3>3) 입력값 넣고 출력 예측 보기</h3>
+          <label>Input value</label>
+          <input id="inputValue" type="number" step="any" placeholder="예: -35" disabled />
+          <button id="predictBtn" disabled>가까운 해 / 선형보간 예측 보기</button>
+          <div class="small" style="margin-top:8px;">현재 예측은 가장 가까운 점과 선형보간 기반으로 표시됩니다.</div>
+        </div>
+
+        <div class="control-group">
+          <h3>요약</h3>
+          <div class="metric"><div class="label">총 데이터 수</div><div id="nAll" class="value">-</div></div>
+          <div class="metric"><div class="label">Pareto solutions 수</div><div id="nPareto" class="value">-</div></div>
+          <div class="metric"><div class="label">현재 선택된 해</div><div id="currentPoint" class="value">-</div></div>
+          <div class="metric"><div class="label">가중합 기준 최우선 Pareto 해</div><div id="bestWeighted" class="value">-</div></div>
+          <div id="activeTags"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="section-title">Pareto Front / Pareto Solutions</div>
+          <div id="plot" class="placeholder">CSV 파일을 선택하면 Pareto 그래프가 여기에 표시됩니다.</div>
+          <div class="footer">Hover 시 input 조건이 툴팁에 표시되고, 클릭 시 아래 상세 정보가 갱신됩니다.</div>
+        </div>
+
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="section-title">입력값 기반 출력 확인</div>
+          <div id="inputPlot" class="placeholder">CSV 파일을 선택하고 입력값을 넣으면 결과가 여기에 표시됩니다.</div>
+
+          <div class="section-title" style="margin-top:18px;">Pareto Solutions 정리</div>
+          <div class="small">가중치는 objective 값에 직접 반영되며, 가중치가 적용된 좌표계에서 Pareto front와 Pareto solutions를 다시 계산합니다.</div>
+
+          <div id="paretoTableWrap" class="table-wrap" style="display:none;">
+            <table id="paretoTable">
+              <thead><tr id="paretoHead"></tr></thead>
+              <tbody id="paretoBody"></tbody>
+            </table>
+          </div>
+          <div id="paretoTableEmpty" class="muted-box">CSV 파일을 선택하면 Pareto Solutions 표가 여기에 표시됩니다.</div>
+
+          <div class="section-title" style="margin-top:18px;">안전 / 위험 조건 개수</div>
+          <div id="safetyGuide" class="muted-box">기준: Pressure ≤ 87.5 MPa, 수소 가스 인도 온도 -40°C ~ -33°C, APR 5~25 MPa/min, 충전시간 3~5분. 현재 CSV에 해당 열이 있는 항목만 판정에 사용됩니다.</div>
+
+          <div class="safety-box-title">안전조건 직접 설정</div>
+          <div class="small">사용할 조건만 체크해서 직접 기준값을 바꿀 수 있습니다. 적용 후 안전/위험 개수와 상세 판정이 갱신됩니다.</div>
+
+          <div class="safety-grid">
+            <div class="safety-item">
+              <label class="safety-check"><input id="usePressureRule" type="checkbox" checked disabled /> <span>Pressure 최대값 사용</span></label>
+              <input id="pressureMaxInput" type="number" step="any" value="87.5" disabled />
+            </div>
+            <div class="safety-item">
+              <label class="safety-check"><input id="useAprRule" type="checkbox" checked disabled /> <span>APR 범위 사용</span></label>
+              <div class="safety-inline">
+                <input id="aprMinInput" type="number" step="any" value="5" disabled />
+                <input id="aprMaxInput" type="number" step="any" value="25" disabled />
+              </div>
+            </div>
+            <div class="safety-item">
+              <label class="safety-check"><input id="useTempRule" type="checkbox" checked disabled /> <span>Temperature 범위 사용</span></label>
+              <div class="safety-inline">
+                <input id="tempMinInput" type="number" step="any" value="-40" disabled />
+                <input id="tempMaxInput" type="number" step="any" value="-33" disabled />
+              </div>
+            </div>
+            <div class="safety-item">
+              <label class="safety-check"><input id="useTimeRule" type="checkbox" checked disabled /> <span>Charge Time 범위 사용</span></label>
+              <div class="safety-inline">
+                <input id="timeMinInput" type="number" step="any" value="3" disabled />
+                <input id="timeMaxInput" type="number" step="any" value="5" disabled />
+              </div>
+            </div>
+          </div>
+
+          
+          <div class="safety-actions">
+            <button id="applySafetyBtn" class="button-soft" disabled>안전조건 적용</button>
+            <button id="resetSafetyBtn" class="button-soft" disabled>기본 기준으로 복원</button>
+          </div>
+
+          <div id="safetyCounts" class="status-row">
+            <div class="status-chip safe">안전조건: -</div>
+            <div class="status-chip risk">위험조건: -</div>
+            <div class="status-chip unknown">판정불가: -</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="section-title">선택된 해 상세</div>
+          <div id="details" class="details">CSV 파일을 선택하면 여기에 상세 정보가 표시됩니다.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+let rows = [];
+let numericColumns = [];
+let lastSelected = null;
+let currentParetoRows = [];
+let currentObjectives = [];
+let currentWeightMap = {};
+let currentRanges = {};
+
+const DEFAULT_RULES = {
+  pressureMax: 87.5,
+  deliveryTempMin: -40,
+  deliveryTempMax: -33,
+  aprMin: 5,
+  aprMax: 25,
+  chargeTimeMin: 3,
+  chargeTimeMax: 5,
+  usePressure: true,
+  useTemp: true,
+  useApr: true,
+  useTime: true
+};
+
+const RULES = { ...DEFAULT_RULES };
+
+
+function setRuleInputsFromRules() {
+  document.getElementById('pressureMaxInput').value = RULES.pressureMax;
+  document.getElementById('tempMinInput').value = RULES.deliveryTempMin;
+  document.getElementById('tempMaxInput').value = RULES.deliveryTempMax;
+  document.getElementById('aprMinInput').value = RULES.aprMin;
+  document.getElementById('aprMaxInput').value = RULES.aprMax;
+  document.getElementById('timeMinInput').value = RULES.chargeTimeMin;
+  document.getElementById('timeMaxInput').value = RULES.chargeTimeMax;
+  document.getElementById('usePressureRule').checked = RULES.usePressure;
+  document.getElementById('useTempRule').checked = RULES.useTemp;
+  document.getElementById('useAprRule').checked = RULES.useApr;
+  document.getElementById('useTimeRule').checked = RULES.useTime;
+}
+
+function updateSafetyGuideText() {
+  const parts = [];
+  if (RULES.usePressure) parts.push(`Pressure ≤ ${RULES.pressureMax} MPa`);
+  if (RULES.useTemp) parts.push(`수소 가스 인도 온도 ${RULES.deliveryTempMin}°C ~ ${RULES.deliveryTempMax}°C`);
+  if (RULES.useApr) parts.push(`APR ${RULES.aprMin}~${RULES.aprMax} MPa/min`);
+  if (RULES.useTime) parts.push(`충전시간 ${RULES.chargeTimeMin}~${RULES.chargeTimeMax}분`);
+  document.getElementById('safetyGuide').textContent = parts.length
+    ? `현재 기준: ${parts.join(', ')}. 현재 CSV에 해당 열이 있는 항목만 판정에 사용됩니다.`
+    : '현재 모든 안전조건이 꺼져 있습니다. 적용 가능한 정량 기준 열이 있어도 판정은 모두 판정불가로 처리됩니다.';
+}
+
+function applySafetyRulesFromInputs() {
+  const num = (id, fallback) => {
+    const v = Number(document.getElementById(id).value);
+    return Number.isFinite(v) ? v : fallback;
+  };
+
+  const nextRules = {
+    pressureMax: num('pressureMaxInput', DEFAULT_RULES.pressureMax),
+    deliveryTempMin: num('tempMinInput', DEFAULT_RULES.deliveryTempMin),
+    deliveryTempMax: num('tempMaxInput', DEFAULT_RULES.deliveryTempMax),
+    aprMin: num('aprMinInput', DEFAULT_RULES.aprMin),
+    aprMax: num('aprMaxInput', DEFAULT_RULES.aprMax),
+    chargeTimeMin: num('timeMinInput', DEFAULT_RULES.chargeTimeMin),
+    chargeTimeMax: num('timeMaxInput', DEFAULT_RULES.chargeTimeMax),
+    usePressure: document.getElementById('usePressureRule').checked,
+    useTemp: document.getElementById('useTempRule').checked,
+    useApr: document.getElementById('useAprRule').checked,
+    useTime: document.getElementById('useTimeRule').checked
+  };
+
+  if (nextRules.useTemp && nextRules.deliveryTempMin > nextRules.deliveryTempMax) {
+    alert('Temperature 최소값이 최대값보다 클 수 없습니다.');
+    return;
+  }
+  if (nextRules.useApr && nextRules.aprMin > nextRules.aprMax) {
+    alert('APR 최소값이 최대값보다 클 수 없습니다.');
+    return;
+  }
+  if (nextRules.useTime && nextRules.chargeTimeMin > nextRules.chargeTimeMax) {
+    alert('Charge Time 최소값이 최대값보다 클 수 없습니다.');
+    return;
+  }
+
+  Object.assign(RULES, nextRules);
+  setRuleInputsFromRules();
+  updateSafetyGuideText();
+
+  if (rows.length) {
+    drawPareto();
+    if (lastSelected !== null) showDetails(lastSelected, currentObjectives.length ? currentObjectives : getObjectives());
+  } else {
+    updateSafetyCountDisplay({safe: '-', risk: '-', unknown: '-'});
+  }
+}
+
+function resetSafetyRules() {
+  Object.assign(RULES, DEFAULT_RULES);
+  setRuleInputsFromRules();
+  updateSafetyGuideText();
+  if (rows.length) {
+    drawPareto();
+    if (lastSelected !== null) showDetails(lastSelected, currentObjectives.length ? currentObjectives : getObjectives());
+  } else {
+    updateSafetyCountDisplay({safe: '-', risk: '-', unknown: '-'});
+  }
+}
+
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  if (!lines.length) return [];
+  const headers = lines[0].split(',').map(h => h.trim());
+  const parsed = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i].trim()) continue;
+    const vals = lines[i].split(',');
+    if (vals.length !== headers.length) continue;
+    const obj = {};
+    headers.forEach((h, idx) => {
+      const raw = vals[idx].trim();
+      const num = Number(raw);
+      obj[h] = Number.isFinite(num) && raw !== '' ? num : raw;
+    });
+    parsed.push(obj);
+  }
+  return parsed;
+}
+
+function getNumericColumns(data) {
+  if (!data.length) return [];
+  return Object.keys(data[0]).filter(col => data.every(r => typeof r[col] === 'number' && Number.isFinite(r[col])));
+}
+
+function setControlsEnabled(enabled) {
+  ['inputCol','obj1','obj2','obj3','dir1','dir2','dir3','w1','w2','w3','inputValue','refreshBtn','predictBtn','applySafetyBtn','resetSafetyBtn','pressureMaxInput','tempMinInput','tempMaxInput','aprMinInput','aprMaxInput','timeMinInput','timeMaxInput','usePressureRule','useTempRule','useAprRule','useTimeRule']
+    .forEach(id => document.getElementById(id).disabled = !enabled);
+}
+
+function resetDashboard() {
+  rows = [];
+  numericColumns = [];
+  lastSelected = null;
+  currentParetoRows = [];
+  currentObjectives = [];
+  currentWeightMap = {};
+  currentRanges = {};
+
+  setControlsEnabled(false);
+  document.getElementById('nAll').textContent = '-';
+  document.getElementById('nPareto').textContent = '-';
+  document.getElementById('currentPoint').textContent = '-';
+  document.getElementById('bestWeighted').textContent = '-';
+  document.getElementById('activeTags').innerHTML = '';
+  document.getElementById('details').textContent = 'CSV 파일을 선택하면 여기에 상세 정보가 표시됩니다.';
+
+  document.getElementById('plot').className = 'placeholder';
+  document.getElementById('plot').innerHTML = 'CSV 파일을 선택하면 Pareto 그래프가 여기에 표시됩니다.';
+  document.getElementById('inputPlot').className = 'placeholder';
+  document.getElementById('inputPlot').innerHTML = 'CSV 파일을 선택하고 입력값을 넣으면 결과가 여기에 표시됩니다.';
+
+  ['inputCol','obj1','obj2','obj3'].forEach(id => document.getElementById(id).innerHTML = '');
+  document.getElementById('paretoHead').innerHTML = '';
+  document.getElementById('paretoBody').innerHTML = '';
+  document.getElementById('paretoTableWrap').style.display = 'none';
+  document.getElementById('paretoTableEmpty').style.display = 'block';
+  document.getElementById('inputValue').value = '';
+  document.getElementById('w1').value = '0.33';
+  document.getElementById('w2').value = '0.33';
+  document.getElementById('w3').value = '0.34';
+  updateWeightNote(0.33, 0.33, 0.34, true);
+  Object.assign(RULES, DEFAULT_RULES);
+  setRuleInputsFromRules();
+  updateSafetyGuideText();
+  updateSafetyCountDisplay({safe: '-', risk: '-', unknown: '-'});
+}
+
+function fillSelectOptions(cols) {
+  const ids = ['inputCol','obj1','obj2','obj3'];
+  ids.forEach(id => {
+    const sel = document.getElementById(id);
+    sel.innerHTML = '';
+    cols.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c;
+      opt.textContent = c;
+      sel.appendChild(opt);
+    });
+    if (id === 'obj3') {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '(사용 안 함)';
+      sel.insertBefore(opt, sel.firstChild);
+      sel.value = '';
+    }
+  });
+
+  if (cols.includes('Input_Target_Temp')) document.getElementById('inputCol').value = 'Input_Target_Temp';
+  else document.getElementById('inputCol').value = cols[0] || '';
+
+  const outputs = cols.filter(c => c !== document.getElementById('inputCol').value);
+  if (outputs[0]) document.getElementById('obj1').value = outputs[0];
+  if (outputs[1]) document.getElementById('obj2').value = outputs[1];
+  if (outputs[2]) document.getElementById('obj3').value = outputs[2];
+
+  if (cols.includes('Output_Disp_P(MPA)')) document.getElementById('obj1').value = 'Output_Disp_P(MPA)';
+  if (cols.includes('Output_Disp_Q')) document.getElementById('obj2').value = 'Output_Disp_Q';
+  if (cols.includes('Output_Disp_T')) document.getElementById('obj3').value = 'Output_Disp_T';
+
+  document.getElementById('dir1').value = 'min';
+  document.getElementById('dir2').value = 'min';
+  document.getElementById('dir3').value = 'min';
+  updateWeights();
+}
+
+function getObjectives() {
+  const pairs = [
+    [document.getElementById('obj1').value, document.getElementById('dir1').value],
+    [document.getElementById('obj2').value, document.getElementById('dir2').value],
+    [document.getElementById('obj3').value, document.getElementById('dir3').value]
+  ].filter(([c]) => c);
+
+  const unique = [];
+  const seen = new Set();
+  for (const [col, dir] of pairs) {
+    if (!seen.has(col)) {
+      unique.push({col, dir});
+      seen.add(col);
+    }
+  }
+  return unique;
+}
+
+function clamp01(v) {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(0, Math.min(1, v));
+}
+
+function updateWeightNote(w1, w2, w3, valid) {
+  const note = document.getElementById('weightNote');
+  note.className = `weight-note ${valid ? 'valid' : 'invalid'}`;
+  note.textContent = valid
+    ? `현재 가중치: w1=${w1.toFixed(2)}, w2=${w2.toFixed(2)}, w3=${w3.toFixed(2)} (합=${(w1+w2+w3).toFixed(2)})`
+    : `가중치 합이 1을 넘었습니다. 현재 자동 가중치=${w3.toFixed(2)} 입니다.`;
+}
+
+function updateWeights() {
+  let w1 = Number(document.getElementById('w1').value);
+  let w2 = Number(document.getElementById('w2').value);
+  w1 = Number.isFinite(w1) ? clamp01(w1) : 0.33;
+  w2 = Number.isFinite(w2) ? clamp01(w2) : 0.33;
+  const w3 = Number((1 - w1 - w2).toFixed(2));
+  document.getElementById('w1').value = w1.toFixed(2);
+  document.getElementById('w2').value = w2.toFixed(2);
+  document.getElementById('w3').value = w3.toFixed(2);
+  updateWeightNote(w1, w2, w3, w3 >= 0);
+}
+
+function getWeightMap(objectives) {
+  const w1 = Number(document.getElementById('w1').value);
+  const w2 = Number(document.getElementById('w2').value);
+  const w3 = Number(document.getElementById('w3').value);
+  const vals = [w1, w2, w3].map(v => Number.isFinite(v) ? v : 0);
+  const map = {};
+  objectives.forEach((o, idx) => {
+    map[o.col] = vals[idx] ?? 0;
+  });
+  return map;
+}
+
+function dominates(a, b, objectives) {
+  let betterInAtLeastOne = false;
+  for (const {col, dir} of objectives) {
+    const av = a[col], bv = b[col];
+    if (dir === 'min') {
+      if (av > bv) return false;
+      if (av < bv) betterInAtLeastOne = true;
+    } else {
+      if (av < bv) return false;
+      if (av > bv) betterInAtLeastOne = true;
+    }
+  }
+  return betterInAtLeastOne;
+}
+
+function paretoIndices(data, objectives) {
+  const isPareto = new Array(data.length).fill(true);
+  for (let i = 0; i < data.length; i++) {
+    if (!isPareto[i]) continue;
+    for (let j = 0; j < data.length; j++) {
+      if (i === j) continue;
+      if (dominates(data[j], data[i], objectives)) {
+        isPareto[i] = false;
+        break;
+      }
+    }
+  }
+  return isPareto.map((v, i) => v ? i : -1).filter(i => i >= 0);
+}
+
+function hoverText(r, objectives, idx) {
+  const inputCol = document.getElementById('inputCol').value;
+  const objText = objectives.map(o => `${o.col}: ${roundMaybe(r[o.col])} (${o.dir})`).join('<br>');
+  const evalInfo = evaluateSafety(r);
+  return `Index: ${idx}<br>Input: ${inputCol} = ${roundMaybe(r[inputCol])}<br>${objText}<br>상태: ${evalInfo.statusLabel}`;
+}
+
+function getObjectiveRanges(data, objectives) {
+  const ranges = {};
+  objectives.forEach(o => {
+    const vals = data.map(r => r[o.col]);
+    ranges[o.col] = { min: Math.min(...vals), max: Math.max(...vals) };
+  });
+  return ranges;
+}
+
+function getNormalizedValue(row, objective, ranges) {
+  const { min, max } = ranges[objective.col];
+  const denom = (max - min) === 0 ? 1 : (max - min);
+  return (row[objective.col] - min) / denom;
+}
+
+function getEffectiveObjectiveValue(row, objective, ranges, weightMap) {
+  const normalized = getNormalizedValue(row, objective, ranges);
+  const desirability = objective.dir === 'min' ? normalized : (1 - normalized);
+  return desirability * (weightMap[objective.col] || 0);
+}
+
+function weightedScoreForRow(row, objectives, ranges, weightMap) {
+  let score = 0;
+  objectives.forEach(o => {
+    score += getEffectiveObjectiveValue(row, o, ranges, weightMap);
+  });
+  return score;
+}
+
+function getWeightedBreakdown(row, objectives, ranges, weightMap) {
+  const breakdown = {};
+  objectives.forEach(o => {
+    const normalized = getNormalizedValue(row, o, ranges);
+    const desirability = o.dir === 'min' ? normalized : (1 - normalized);
+    const weighted = desirability * (weightMap[o.col] || 0);
+    breakdown[o.col] = { normalized, desirability, weighted };
+  });
+  return breakdown;
+}
+
+function dominatesWeighted(a, b, objectives, ranges, weightMap) {
+  let betterInAtLeastOne = false;
+  for (const o of objectives) {
+    const av = getEffectiveObjectiveValue(a, o, ranges, weightMap);
+    const bv = getEffectiveObjectiveValue(b, o, ranges, weightMap);
+    if (av > bv) return false;
+    if (av < bv) betterInAtLeastOne = true;
+  }
+  return betterInAtLeastOne;
+}
+
+function paretoIndicesWeighted(data, objectives, ranges, weightMap) {
+  const isPareto = new Array(data.length).fill(true);
+  for (let i = 0; i < data.length; i++) {
+    if (!isPareto[i]) continue;
+    for (let j = 0; j < data.length; j++) {
+      if (i === j) continue;
+      if (dominatesWeighted(data[j], data[i], objectives, ranges, weightMap)) {
+        isPareto[i] = false;
+        break;
+      }
+    }
+  }
+  return isPareto.map((v, i) => v ? i : -1).filter(i => i >= 0);
+}
+
+function detectColumn(cols, candidates) {
+  return cols.find(col => {
+    const c = col.toLowerCase();
+    return candidates.some(k => c.includes(k));
+  });
+}
+
+function evaluateSafety(row) {
+  const cols = Object.keys(row).filter(k => typeof row[k] === 'number' && Number.isFinite(row[k]));
+  const checks = [];
+
+  const pressureCol = RULES.usePressure ? detectColumn(cols, ['press', 'disp_p', '(mpa)', 'mpa']) : null;
+  if (pressureCol) {
+    checks.push({
+      name: pressureCol,
+      pass: row[pressureCol] <= RULES.pressureMax,
+      detail: `${pressureCol} ≤ ${RULES.pressureMax} MPa`
+    });
+  }
+
+  const tempCol = RULES.useTemp ? detectColumn(cols, ['temp', 'disp_t']) : null;
+  if (tempCol) {
+    checks.push({
+      name: tempCol,
+      pass: row[tempCol] >= RULES.deliveryTempMin && row[tempCol] <= RULES.deliveryTempMax,
+      detail: `${tempCol} ∈ [${RULES.deliveryTempMin}, ${RULES.deliveryTempMax}] °C`
+    });
+  }
+
+  const aprCol = RULES.useApr ? detectColumn(cols, ['apr', 'pressure_rise']) : null;
+  if (aprCol) {
+    checks.push({
+      name: aprCol,
+      pass: row[aprCol] >= RULES.aprMin && row[aprCol] <= RULES.aprMax,
+      detail: `${aprCol} ∈ [${RULES.aprMin}, ${RULES.aprMax}] MPa/min`
+    });
+  }
+
+  const timeCol = RULES.useTime ? detectColumn(cols, ['charge_time', 'filling_time', 'time_min']) : null;
+  if (timeCol) {
+    checks.push({
+      name: timeCol,
+      pass: row[timeCol] >= RULES.chargeTimeMin && row[timeCol] <= RULES.chargeTimeMax,
+      detail: `${timeCol} ∈ [${RULES.chargeTimeMin}, ${RULES.chargeTimeMax}] min`
+    });
+  }
+
+  if (!checks.length) {
+    return { status: 'unknown', statusLabel: '판정불가', checks };
+  }
+
+  const safe = checks.every(c => c.pass);
+  return { status: safe ? 'safe' : 'risk', statusLabel: safe ? '안전조건' : '위험조건', checks };
+}
+
+function updateSafetyCountDisplay(counts) {
+  const wrap = document.getElementById('safetyCounts');
+  wrap.innerHTML = `
+    <div class="status-chip safe">안전조건: ${counts.safe}</div>
+    <div class="status-chip risk">위험조건: ${counts.risk}</div>
+    <div class="status-chip unknown">판정불가: ${counts.unknown}</div>
+  `;
+}
+
+function updateSummary(paretoIdx, objectives, rankedPareto) {
+  document.getElementById('nAll').textContent = rows.length.toLocaleString();
+  document.getElementById('nPareto').textContent = paretoIdx.length.toLocaleString();
+  document.getElementById('bestWeighted').textContent = rankedPareto.length ? `#${rankedPareto[0]._idx}` : '-';
+
+  const tagBox = document.getElementById('activeTags');
+  tagBox.innerHTML = '';
+  objectives.forEach(o => {
+    const span = document.createElement('span');
+    span.className = 'tag';
+    const weight = currentWeightMap[o.col] ?? 0;
+    span.textContent = `${o.col} (${o.dir}, w=${weight.toFixed(2)})`;
+    tagBox.appendChild(span);
+  });
+}
+
+function build2DLayout(objectives) {
+  return {
+    paper_bgcolor: 'white',
+    plot_bgcolor: 'white',
+    font: { color: '#111827' },
+    xaxis: { title: objectives[0].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    yaxis: { title: objectives[1].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    legend: { orientation: 'h', y: 1.1 },
+    margin: { l: 60, r: 30, t: 30, b: 60 }
+  };
+}
+
+function build3DLayout(objectives) {
+  return {
+    paper_bgcolor: 'white',
+    font: { color: '#111827' },
+    scene: {
+      bgcolor: 'white',
+      xaxis: { title: objectives[0].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db', backgroundcolor: 'white' },
+      yaxis: { title: objectives[1].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db', backgroundcolor: 'white' },
+      zaxis: { title: objectives[2].col, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db', backgroundcolor: 'white' }
+    },
+    legend: { orientation: 'h', y: 1.1 },
+    margin: { l: 0, r: 0, t: 30, b: 0 }
+  };
+}
+
+
+function shortObjectiveLabel(col) {
+  if (!col) return '';
+  const lower = String(col).toLowerCase();
+  if (lower.includes('disp_p') || lower.includes('pressure')) return 'P';
+  if (lower.includes('disp_q') || lower.includes('flow')) return 'Q';
+  if (lower.includes('disp_t') || lower.includes('temp')) return 'T';
+  return String(col)
+    .replace('Output_Disp_', '')
+    .replace('Input_', '')
+    .replace('(MPA)', '')
+    .replace(/[_()]/g, '');
+}
+
+function renderParetoTable(rankedPareto, objectives) {
+  const inputCol = document.getElementById('inputCol').value;
+  const head = document.getElementById('paretoHead');
+  const body = document.getElementById('paretoBody');
+  head.innerHTML = '';
+  body.innerHTML = '';
+
+  const columns = ['Rank', 'Index', 'Status', 'Input', ...objectives.map(o => shortObjectiveLabel(o.col)), ...objectives.map((o, i) => `w${i+1}·${shortObjectiveLabel(o.col)}`), 'Score'];
+  columns.forEach(col => {
+    const th = document.createElement('th');
+    th.textContent = col;
+    head.appendChild(th);
+  });
+
+  const counts = { safe: 0, risk: 0, unknown: 0 };
+
+  rankedPareto.forEach((r, i) => {
+    const evaluation = evaluateSafety(r);
+    counts[evaluation.status] += 1;
+    const breakdown = getWeightedBreakdown(r, objectives, currentRanges, currentWeightMap);
+
+    const tr = document.createElement('tr');
+    tr.className = evaluation.status === 'safe' ? 'safe-row' : (evaluation.status === 'risk' ? 'risk-row' : '');
+
+    const cells = [
+      i + 1,
+      `#${r._idx}`,
+      evaluation.statusLabel,
+      roundMaybe(r[inputCol]),
+      ...objectives.map(o => roundMaybe(r[o.col])),
+      ...objectives.map(o => breakdown[o.col].weighted.toFixed(4)),
+      r._weightedScore.toFixed(4)
+    ];
+
+    cells.forEach(v => {
+      const td = document.createElement('td');
+      td.textContent = v;
+      tr.appendChild(td);
+    });
+
+    tr.addEventListener('click', () => showDetails(r._idx, objectives));
+    body.appendChild(tr);
+  });
+
+  document.getElementById('paretoTableWrap').style.display = rankedPareto.length ? 'block' : 'none';
+  document.getElementById('paretoTableEmpty').style.display = rankedPareto.length ? 'none' : 'block';
+  updateSafetyCountDisplay(counts);
+}
+
+function roundMaybe(v) {
+  return typeof v === 'number' ? Number(v.toFixed(4)) : v;
+}
+
+function showDetails(idx, objectives) {
+  const row = rows[idx];
+  if (!row) return;
+  lastSelected = idx;
+  document.getElementById('currentPoint').textContent = `#${idx}`;
+
+  let text = `Index: ${idx}\n`;
+  for (const [k, v] of Object.entries(row)) {
+    text += `${k}: ${roundMaybe(v)}\n`;
+  }
+
+  if (currentRanges && Object.keys(currentRanges).length) {
+    const breakdown = getWeightedBreakdown(row, objectives, currentRanges, currentWeightMap);
+    text += `\n[가중치 반영 값]\n`;
+    objectives.forEach((o, i) => {
+      const b = breakdown[o.col];
+      text += `- ${o.col}: normalized=${b.normalized.toFixed(4)}, effective=${b.desirability.toFixed(4)}, w${i+1}×effective=${b.weighted.toFixed(4)}\n`;
+    });
+    text += `- Weighted Score: ${weightedScoreForRow(row, objectives, currentRanges, currentWeightMap).toFixed(4)}\n`;
+  }
+
+  const evaluation = evaluateSafety(row);
+  text += `\n[안전성 판정]\n상태: ${evaluation.statusLabel}\n`;
+  if (evaluation.checks.length) {
+    evaluation.checks.forEach(c => {
+      text += `- ${c.detail}: ${c.pass ? '충족' : '미충족'}\n`;
+    });
+  } else {
+    text += '- 현재 CSV에는 적용 가능한 정량 기준 열이 없습니다.\n';
+  }
+
+  document.getElementById('details').textContent = text;
+}
+
+function drawPareto() {
+  if (!rows.length) return;
+
+  const objectives = getObjectives();
+  if (objectives.length < 2) {
+    alert('Objective는 최소 2개 선택해야 합니다.');
+    return;
+  }
+
+  const autoWeight = Number(document.getElementById('w3').value);
+  if (autoWeight < 0) {
+    alert('가중치 합이 1을 넘었습니다. w1, w2를 조정해 주세요.');
+    return;
+  }
+
+  currentObjectives = objectives;
+  currentWeightMap = getWeightMap(objectives);
+  currentRanges = getObjectiveRanges(rows, objectives);
+
+  const paretoIdx = paretoIndicesWeighted(rows, objectives, currentRanges, currentWeightMap);
+  const paretoSet = new Set(paretoIdx);
+  const nonPareto = rows.map((r, i) => ({...r, _idx: i})).filter(r => !paretoSet.has(r._idx));
+  const pareto = rows.map((r, i) => ({...r, _idx: i})).filter(r => paretoSet.has(r._idx));
+
+  currentParetoRows = pareto.map(r => ({
+    ...r,
+    _weightedScore: weightedScoreForRow(r, objectives, currentRanges, currentWeightMap)
+  })).sort((a, b) => a._weightedScore - b._weightedScore);
+
+  updateSummary(paretoIdx, objectives, currentParetoRows);
+  renderParetoTable(currentParetoRows, objectives);
+
+  let data = [];
+  let layout = {};
+  const plotEl = document.getElementById('plot');
+  plotEl.className = '';
+
+  if (objectives.length === 2) {
+    const sortedPareto = [...pareto].sort((a, b) => a[objectives[0].col] - b[objectives[0].col]);
+
+    data = [
+      {
+        type: 'scatter',
+        mode: 'markers',
+        name: 'All solutions',
+        x: nonPareto.map(r => r[objectives[0].col]),
+        y: nonPareto.map(r => r[objectives[1].col]),
+        text: nonPareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 2, opacity: 0.4, color: '#94a3b8' },
+        customdata: nonPareto.map(r => r._idx)
+      },
+      {
+        type: 'scatter',
+        mode: 'markers+lines',
+        name: 'Pareto front',
+        x: sortedPareto.map(r => r[objectives[0].col]),
+        y: sortedPareto.map(r => r[objectives[1].col]),
+        text: sortedPareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 4, color: '#f59e0b', line: { color: '#ffffff', width: 0.5 } },
+        line: { color: '#f59e0b', width: 1.5 },
+        customdata: sortedPareto.map(r => r._idx)
+      }
+    ];
+    layout = build2DLayout(objectives);
+  } else {
+    data = [
+      {
+        type: 'scatter3d',
+        mode: 'markers',
+        name: 'All solutions',
+        x: nonPareto.map(r => r[objectives[0].col]),
+        y: nonPareto.map(r => r[objectives[1].col]),
+        z: nonPareto.map(r => r[objectives[2].col]),
+        text: nonPareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 1.5, opacity: 0.35, color: '#94a3b8' },
+        customdata: nonPareto.map(r => [r._idx])
+      },
+      {
+        type: 'scatter3d',
+        mode: 'markers',
+        name: 'Pareto solutions',
+        x: pareto.map(r => r[objectives[0].col]),
+        y: pareto.map(r => r[objectives[1].col]),
+        z: pareto.map(r => r[objectives[2].col]),
+        text: pareto.map(r => hoverText(r, objectives, r._idx)),
+        hovertemplate: '%{text}<extra></extra>',
+        marker: { size: 3, color: '#f59e0b', line: { color: '#ffffff', width: 0.5 } },
+        customdata: pareto.map(r => [r._idx])
+      }
+    ];
+    layout = build3DLayout(objectives);
+  }
+
+  Plotly.newPlot('plot', data, layout, { responsive: true });
+
+  plotEl.on('plotly_click', function(evt) {
+    const idxRaw = evt.points[0].customdata;
+    const idx = Array.isArray(idxRaw) ? idxRaw[0] : idxRaw;
+    showDetails(idx, objectives);
+  });
+
+  if (currentParetoRows.length) showDetails(currentParetoRows[0]._idx, objectives);
+}
+
+function interp1(x, x0, y0, x1, y1) {
+  if (x1 === x0) return y0;
+  return y0 + (x - x0) * (y1 - y0) / (x1 - x0);
+}
+
+function predictForInput() {
+  if (!rows.length) return;
+
+  const inputCol = document.getElementById('inputCol').value;
+  const x = Number(document.getElementById('inputValue').value);
+  if (!Number.isFinite(x)) {
+    alert('숫자 입력값을 넣어 주세요.');
+    return;
+  }
+
+  const data = rows.slice().sort((a,b) => a[inputCol] - b[inputCol]);
+  let nearest = data[0];
+  let nearestDist = Math.abs(data[0][inputCol] - x);
+  for (const r of data) {
+    const d = Math.abs(r[inputCol] - x);
+    if (d < nearestDist) { nearest = r; nearestDist = d; }
+  }
+
+  let lower = null, upper = null;
+  for (const r of data) {
+    if (r[inputCol] <= x) lower = r;
+    if (r[inputCol] >= x) { upper = r; break; }
+  }
+  if (!lower) lower = data[0];
+  if (!upper) upper = data[data.length - 1];
+
+  const outputs = numericColumns.filter(c => c !== inputCol);
+  const pred = {};
+  outputs.forEach(col => pred[col] = interp1(x, lower[inputCol], lower[col], upper[inputCol], upper[col]));
+
+  let detail = `입력값 ${inputCol} = ${x}\n\n[가장 가까운 실제 데이터]\n`;
+  Object.entries(nearest).forEach(([k,v]) => detail += `${k}: ${roundMaybe(v)}\n`);
+  detail += `\n[선형보간 기반 예측]\n`;
+  outputs.forEach(col => detail += `${col}: ${pred[col].toFixed(4)}\n`);
+  document.getElementById('details').textContent = detail;
+  document.getElementById('currentPoint').textContent = 'Predicted';
+
+  const traces = outputs.slice(0,3).map(col => ({
+    type: 'scatter', mode: 'markers', name: col,
+    x: data.map(r => r[inputCol]), y: data.map(r => r[col]),
+    marker: { size: 5, color: '#94a3b8', opacity: 0.6 },
+    hovertemplate: `${inputCol}: %{x}<br>${col}: %{y}<extra></extra>`
+  }));
+  outputs.slice(0,3).forEach(col => {
+    traces.push({
+      type: 'scatter', mode: 'markers', name: `${col} predicted`,
+      x: [x], y: [pred[col]], marker: { size: 9, symbol: 'diamond', color: '#f59e0b' },
+      hovertemplate: `${inputCol}: %{x}<br>${col}: %{y}<extra></extra>`
+    });
+  });
+
+  document.getElementById('inputPlot').className = '';
+  Plotly.newPlot('inputPlot', traces, {
+    paper_bgcolor: 'white',
+    plot_bgcolor: 'white',
+    font: { color: '#111827' },
+    xaxis: { title: inputCol, gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    yaxis: { title: 'Output value', gridcolor: '#d1d5db', zerolinecolor: '#d1d5db' },
+    legend: { orientation: 'h', y: 1.12 },
+    margin: { l: 60, r: 30, t: 30, b: 60 }
+  }, { responsive: true });
+}
+
+function loadDataFromText(text) {
+  rows = parseCSV(text);
+  numericColumns = getNumericColumns(rows);
+  if (!rows.length || numericColumns.length < 3) {
+    alert('숫자 열이 충분한 CSV를 불러오지 못했습니다.');
+    resetDashboard();
+    return;
+  }
+  setControlsEnabled(true);
+  fillSelectOptions(numericColumns);
+  document.getElementById('plot').innerHTML = '';
+  document.getElementById('inputPlot').innerHTML = '';
+  drawPareto();
+}
+
+['w1','w2'].forEach(id => document.getElementById(id).addEventListener('input', updateWeights));
+['obj1','obj2','obj3','dir1','dir2','dir3','inputCol'].forEach(id => document.getElementById(id).addEventListener('change', () => {
+  updateWeights();
+}));
+document.getElementById('refreshBtn').addEventListener('click', drawPareto);
+document.getElementById('predictBtn').addEventListener('click', predictForInput);
+document.getElementById('applySafetyBtn').addEventListener('click', applySafetyRulesFromInputs);
+document.getElementById('resetSafetyBtn').addEventListener('click', resetSafetyRules);
+document.getElementById('fileInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) { resetDashboard(); return; }
+  const reader = new FileReader();
+  reader.onload = evt => loadDataFromText(evt.target.result);
+  reader.readAsText(file, 'utf-8');
+});
+
+resetDashboard();
+</script>
+</body>
+</html>
